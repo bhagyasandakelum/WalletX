@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, LogBox } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -138,7 +139,9 @@ const LockScreen = ({ onUnlock }) => {
   return (
     <LinearGradient colors={['#1f2937', '#111827']} style={lockStyles.container}>
       <View style={lockStyles.content}>
-        <Text style={lockStyles.emoji}>🔒</Text>
+        <View style={lockStyles.iconBox}>
+          <Feather name="lock" size={44} color="#00D09C" />
+        </View>
         <Text style={lockStyles.title}>WalletX Locked</Text>
         <Text style={lockStyles.subtitle}>Authentication required to access your wallet</Text>
         
@@ -160,10 +163,14 @@ const lockStyles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
   },
-  emoji: {
-    fontSize: 64,
+  iconBox: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: 'rgba(0, 208, 156, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 20,
-    textAlign: 'center',
   },
   title: {
     fontSize: 28,

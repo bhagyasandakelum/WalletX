@@ -8,18 +8,16 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Svg, { G, Circle } from 'react-native-svg';
+import { Feather } from '@expo/vector-icons';
 import { useWallet } from '../context/WalletContext';
 
 import ScreenWrapper from '../components/ScreenWrapper';
 import Card from '../components/Card';
 import Footer from '../components/Footer';
 
-/* ---------------- CHART CONSTANTS ---------------- */
-
 const RADIUS = 80;
 const STROKE = 22;
-// Colorful palette for categories
-// Food: red/orange, Transport: blue, etc.
+
 const COLORS = [
   '#f472b6', // pink
   '#22d3ee', // cyan
@@ -27,6 +25,8 @@ const COLORS = [
   '#34d399', // emerald
   '#fbbf24', // amber
   '#f87171', // red
+  '#60a5fa', // blue
+  '#f97316', // orange
 ];
 
 export default function StatsScreen() {
@@ -35,23 +35,38 @@ export default function StatsScreen() {
     accounts,
     selectedAccount,
     expenses,
-    setSelectedAccount
+    setSelectedAccount,
+    isDarkMode,
+    accentColor,
+    currency,
+    triggerHaptic
   } = useWallet();
 
   /* ---------------- STATE ---------------- */
   const [showAccounts, setShowAccounts] = useState(false);
-  const [range, setRange] = useState('MONTH'); // Default to month
+  const [range, setRange] = useState('MONTH'); // 'DAY' | 'WEEK' | 'MONTH' | 'YEAR'
+
+  const theme = isDarkMode ? {
+    cardBg: '#1f2937',
+    text: '#f9fafb',
+    subText: '#9ca3af',
+    border: '#374151',
+    cardInner: '#2d3748',
+  } : {
+    cardBg: '#ffffff',
+    text: '#111827',
+    subText: '#6b7280',
+    border: '#f3f4f6',
+    cardInner: '#f9fafb',
+  };
 
   /* ---------------- CALCULATIONS ---------------- */
-
-  const expensesToShow = useMemo(() => {
-    // If no expenses or no dates, return empty
+  const filteredTransactions = useMemo(() => {
     if (!expenses || expenses.length === 0) return [];
 
     const now = new Date();
     return expenses.filter(e => {
-      // e.date should be a Date object from Context
-      const d = e.date;
+      const d = e.date instanceof Date ? e.date : new Date(e.date);
       if (!(d instanceof Date) || isNaN(d)) return false;
 
       if (range === 'DAY') {
@@ -72,7 +87,22 @@ export default function StatsScreen() {
     });
   }, [expenses, range]);
 
+  // Expenses only for category donut
+  const expensesToShow = useMemo(() => {
+    return filteredTransactions.filter(e => e.type !== 'income');
+  }, [filteredTransactions]);
+
   const total = expensesToShow.reduce((sum, e) => sum + e.amount, 0);
+
+  // Income vs Expenses
+  const totalIncome = useMemo(() => {
+    return filteredTransactions
+      .filter(e => e.type === 'income')
+      .reduce((sum, e) => sum + e.amount, 0);
+  }, [filteredTransactions]);
+
+  const netSavings = totalIncome - total;
+  const savingsRate = totalIncome > 0 ? Math.max(0, Math.round((netSavings / totalIncome) * 100)) : 0;
 
   // Group by category
   const categoryData = useMemo(() => {
@@ -89,7 +119,6 @@ export default function StatsScreen() {
     })).sort((a, b) => b.amount - a.amount);
   }, [expensesToShow]);
 
-
   let cumulativeAngle = 0;
   const slices = categoryData.map((item, index) => {
     const percent = total === 0 ? 0 : item.amount / total;
@@ -99,26 +128,25 @@ export default function StatsScreen() {
       color: COLORS[index % COLORS.length],
       startAngle: cumulativeAngle,
       amount: item.amount,
-      name: item.name
+      name: item.name,
+      percent: Math.round(percent * 100)
     };
     cumulativeAngle += angle;
     return slice;
   });
 
-  /* ---------------- UI ---------------- */
-
   return (
     <ScreenWrapper>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}
         style={{ flex: 1 }}
       >
         {/* HEADER */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.headerTitle}>Overview</Text>
-            <Text style={styles.headerSub}>Analysis by Category</Text>
+            <Text style={[styles.headerTitle, { color: theme.text }]}>Overview</Text>
+            <Text style={[styles.headerSub, { color: theme.subText }]}>Analysis by Category</Text>
           </View>
         </View>
 
@@ -127,10 +155,18 @@ export default function StatsScreen() {
           {['DAY', 'WEEK', 'MONTH', 'YEAR'].map(r => (
             <Pressable
               key={r}
-              onPress={() => setRange(r)}
-              style={[styles.rangeBtn, range === r && styles.rangeBtnActive]}
+              onPress={() => { triggerHaptic(); setRange(r); }}
+              style={[
+                styles.rangeBtn,
+                { backgroundColor: theme.cardBg, borderColor: theme.border },
+                range === r && { backgroundColor: accentColor, borderColor: accentColor }
+              ]}
             >
-              <Text style={[styles.rangeText, range === r && styles.rangeTextActive]}>
+              <Text style={[
+                styles.rangeText,
+                { color: theme.subText },
+                range === r && { color: '#ffffff', fontWeight: '700' }
+              ]}>
                 {r}
               </Text>
             </Pressable>
@@ -138,13 +174,13 @@ export default function StatsScreen() {
         </View>
 
         {/* ACCOUNT CARD */}
-        <Pressable onPress={() => setShowAccounts(!showAccounts)}>
+        <Pressable onPress={() => { triggerHaptic(); setShowAccounts(!showAccounts); }}>
           <Card style={styles.accountCard}>
             <View style={styles.row}>
               <Text style={styles.accountLabel}>Selected Account</Text>
               <Text style={styles.arrow}>▼</Text>
             </View>
-            <Text style={styles.accountName}>
+            <Text style={[styles.accountName, { color: theme.text }]}>
               {selectedAccount ? selectedAccount.name : 'No Account'}
             </Text>
 
@@ -153,20 +189,61 @@ export default function StatsScreen() {
                 {accounts.map(acc => (
                   <Pressable
                     key={acc.id}
-                    style={styles.dropdownItem}
+                    style={[styles.dropdownItem, acc.id === selectedAccount?.id && styles.dropdownItemActive]}
                     onPress={() => {
+                      triggerHaptic();
                       setSelectedAccount(acc);
                       setShowAccounts(false);
                     }}
                   >
-                    <Text style={styles.dropdownItemText}>{acc.name}</Text>
-                    <Text style={styles.dropdownItemBalance}>රු {acc.balance.toFixed(2)}</Text>
+                    <Text style={[styles.dropdownItemText, { color: theme.text }]}>{acc.name}</Text>
+                    <Text style={styles.dropdownItemBalance}>{currency} {acc.balance.toFixed(2)}</Text>
                   </Pressable>
                 ))}
               </View>
             )}
           </Card>
         </Pressable>
+
+        {/* INCOME VERSUS EXPENSES SUMMARY CARD */}
+        <View style={[styles.summaryCard, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
+          <Text style={[styles.summaryCardTitle, { color: theme.text }]}>Income vs Outflow</Text>
+          <View style={styles.summaryStatsRow}>
+            <View style={styles.summaryStatItem}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Feather name="arrow-down-left" size={14} color="#10b981" />
+                <Text style={[styles.statItemLabel, { color: theme.subText }]}>Inflow</Text>
+              </View>
+              <Text style={[styles.statItemValue, { color: '#10b981' }]}>
+                +{currency} {totalIncome.toFixed(2)}
+              </Text>
+            </View>
+
+            <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} />
+
+            <View style={styles.summaryStatItem}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Feather name="arrow-up-right" size={14} color="#ef4444" />
+                <Text style={[styles.statItemLabel, { color: theme.subText }]}>Outflow</Text>
+              </View>
+              <Text style={[styles.statItemValue, { color: '#ef4444' }]}>
+                -{currency} {total.toFixed(2)}
+              </Text>
+            </View>
+
+            <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} />
+
+            <View style={styles.summaryStatItem}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Feather name="trending-up" size={14} color={accentColor} />
+                <Text style={[styles.statItemLabel, { color: theme.subText }]}>Savings</Text>
+              </View>
+              <Text style={[styles.statItemValue, { color: netSavings >= 0 ? '#10b981' : '#ef4444' }]}>
+                {netSavings >= 0 ? '+' : ''}{currency} {netSavings.toFixed(2)}
+              </Text>
+            </View>
+          </View>
+        </View>
 
         {/* CHART SECTION */}
         <View style={styles.chartContainer}>
@@ -188,7 +265,7 @@ export default function StatsScreen() {
                   />
                 )) : (
                   <Circle
-                    cx="120" cy="120" r={RADIUS} stroke="#e5e7eb" strokeWidth={STROKE} fill="none"
+                    cx="120" cy="120" r={RADIUS} stroke={isDarkMode ? '#374151' : '#e5e7eb'} strokeWidth={STROKE} fill="none"
                   />
                 )}
               </G>
@@ -196,18 +273,47 @@ export default function StatsScreen() {
 
             <View style={styles.center}>
               <Text style={styles.totalLabel}>Total</Text>
-              <Text style={styles.totalValue}>රු {total.toFixed(2)}</Text>
+              <Text style={[styles.totalValue, { color: theme.text }]}>රු {total.toFixed(2)}</Text>
             </View>
           </View>
         </View>
 
-        {/* LEGEND */}
+        {/* CATEGORY LEGEND */}
         <View style={styles.legendContainer}>
-          {slices.map((slice, i) => (
-            <View key={i} style={styles.legendItem}>
+          <Text style={[styles.legendSectionTitle, { color: theme.text }]}>Category Breakdown</Text>
+          {slices.length > 0 ? slices.map((slice, i) => (
+            <View key={i} style={[styles.legendItem, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
               <View style={[styles.dot, { backgroundColor: slice.color }]} />
-              <Text style={styles.legendName}>{slice.name}</Text>
-              <Text style={styles.legendAmount}>රු {slice.amount.toFixed(2)}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.legendName, { color: theme.text }]}>{slice.name}</Text>
+                <Text style={[styles.legendPercent, { color: theme.subText }]}>{slice.percent}% of total</Text>
+              </View>
+              <Text style={[styles.legendAmount, { color: theme.text }]}>රු {slice.amount.toFixed(2)}</Text>
+            </View>
+          )) : (
+            <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+              <Text style={{ color: theme.subText }}>No expenses in this period.</Text>
+            </View>
+          )}
+        </View>
+
+        {/* ACCOUNT-WISE FINANCIAL SUMMARIES */}
+        <View style={styles.accountsSection}>
+          <Text style={[styles.legendSectionTitle, { color: theme.text }]}>Account Breakdown</Text>
+          {accounts.map(acc => (
+            <View key={acc.id} style={[styles.accountSummaryRow, { backgroundColor: theme.cardBg, borderColor: theme.border }]}>
+              <View style={styles.accountSummaryLeft}>
+                <View style={[styles.accountIconBg, { backgroundColor: accentColor + '20' }]}>
+                  <Feather name="credit-card" size={16} color={accentColor} />
+                </View>
+                <View>
+                  <Text style={[styles.accountSummaryName, { color: theme.text }]}>{acc.name}</Text>
+                  <Text style={[styles.accountSummarySub, { color: theme.subText }]}>Active Balance</Text>
+                </View>
+              </View>
+              <Text style={[styles.accountSummaryBalance, { color: theme.text }]}>
+                {currency} {acc.balance.toFixed(2)}
+              </Text>
             </View>
           ))}
         </View>
@@ -223,7 +329,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 20,
+    paddingBottom: 16,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -234,7 +340,7 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
   headerSub: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#6b7280',
     fontWeight: '500',
   },
@@ -243,7 +349,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    marginBottom: 20,
+    marginBottom: 16,
   },
   rangeBtn: {
     paddingVertical: 8,
@@ -253,22 +359,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  rangeBtnActive: {
-    backgroundColor: '#111827',
-  },
   rangeText: {
     fontWeight: '600',
     color: '#6b7280',
     fontSize: 12,
   },
-  rangeTextActive: {
-    color: '#fff',
-  },
 
   accountCard: {
     marginHorizontal: 20,
-    marginBottom: 20,
-    padding: 20,
+    marginBottom: 16,
+    padding: 18,
   },
   row: {
     flexDirection: 'row',
@@ -276,20 +376,20 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   accountLabel: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#9ca3af',
-    fontWeight: '600',
+    fontWeight: '700',
     textTransform: 'uppercase',
   },
   arrow: { fontSize: 12, color: '#9ca3af' },
   accountName: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
     color: '#374151',
   },
   accountDropdown: {
-    marginTop: 16,
-    paddingTop: 16,
+    marginTop: 14,
+    paddingTop: 14,
     borderTopWidth: 1,
     borderTopColor: '#f3f4f6',
   },
@@ -297,9 +397,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  dropdownItemActive: {
+    backgroundColor: '#f3f4f6',
   },
   dropdownItemText: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#374151',
     fontWeight: '500',
   },
@@ -307,10 +412,51 @@ const styles = StyleSheet.create({
     color: '#6b7280',
   },
 
+  summaryCard: {
+    marginHorizontal: 20,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  summaryCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 12,
+  },
+  summaryStatsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  summaryStatItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  statItemLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  statItemValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 32,
+  },
+
   chartContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 10,
+    marginTop: 4,
+    marginBottom: 10,
   },
   chartWrap: {
     position: 'relative',
@@ -324,44 +470,91 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   totalLabel: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#9ca3af',
-    marginBottom: 4,
+    marginBottom: 2,
+    fontWeight: '600',
   },
   totalValue: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
     color: '#111827',
   },
 
   legendContainer: {
     paddingHorizontal: 20,
-    marginTop: 20,
-    paddingBottom: 100,
+    marginTop: 10,
+    marginBottom: 16,
+  },
+  legendSectionTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: 12,
   },
   legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
     backgroundColor: '#fff',
     padding: 12,
-    borderRadius: 12,
+    borderRadius: 14,
+    borderWidth: 1,
   },
   dot: {
     width: 12,
     height: 12,
     borderRadius: 6,
-    marginRight: 10,
+    marginRight: 12,
   },
   legendName: {
-    flex: 1,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: '#374151',
   },
+  legendPercent: {
+    fontSize: 11,
+    marginTop: 2,
+  },
   legendAmount: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#111827',
+  },
+
+  accountsSection: {
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  accountSummaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 14,
+    marginBottom: 8,
+    borderWidth: 1,
+  },
+  accountSummaryLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  accountIconBg: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  accountSummaryName: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  accountSummarySub: {
+    fontSize: 11,
+  },
+  accountSummaryBalance: {
+    fontSize: 16,
+    fontWeight: '800',
   },
 });

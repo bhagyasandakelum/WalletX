@@ -6,7 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 
 const SplashScreen = () => {
     const insets = useSafeAreaInsets();
-    
+
     // Animations
     const fadeAnim = useRef(new Animated.Value(0)).current;
     const translateY = useRef(new Animated.Value(15)).current;
@@ -67,7 +67,7 @@ const SplashScreen = () => {
 
             {/* Footer */}
             <View style={[styles.bottomContainer, { bottom: insets.bottom + 40 }]}>
-                <Text style={styles.versionText}>V1.2.0</Text>
+                <Text style={styles.versionText}>V2.0.0</Text>
                 <Text style={styles.footerFromText}>from</Text>
                 <Text style={styles.footerBrandText}>zeroaxill</Text>
             </View>
