@@ -303,17 +303,18 @@ export default function HomeScreen() {
     setTransactionType(type);
     setExpenseTitle('');
     setExpenseAmount('');
-    setExpenseCategory(type === 'income' ? 'Salary' : 'Others');
+    setExpenseCategory(type === 'income' ? 'Income' : 'Others');
     setEditingExpense(null);
     setShowAddModal(true);
   };
 
   const openEditExpense = (expense) => {
     triggerHaptic();
-    setTransactionType(expense.type || 'expense');
+    const type = expense.type || (expense.category === 'Income' ? 'income' : 'expense');
+    setTransactionType(type);
     setExpenseTitle(expense.title);
     setExpenseAmount(expense.amount.toString());
-    setExpenseCategory(expense.category || 'Others');
+    setExpenseCategory(type === 'income' ? 'Income' : (expense.category || 'Others'));
     setEditingExpense(expense);
     setShowAddModal(true);
   };
@@ -347,19 +348,21 @@ export default function HomeScreen() {
         }
       }
 
+      const categoryToSave = transactionType === 'income' ? 'Income' : (expenseCategory || 'Others');
+
       if (editingExpense) {
         await updateExpenseService(
           editingExpense.id,
           expenseTitle,
           amountNum,
-          expenseCategory,
+          categoryToSave,
           transactionType
         );
       } else {
         await addExpenseService(
           expenseTitle,
           amountNum,
-          expenseCategory,
+          categoryToSave,
           selectedAccount.id,
           transactionType
         );
@@ -834,28 +837,32 @@ export default function HomeScreen() {
                 onChangeText={setExpenseAmount}
               />
 
-              <Text style={[styles.label, { color: theme.text }]}>Category</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
-                {CATEGORIES.map(cat => (
-                  <Pressable
-                    key={cat}
-                    onPress={() => { triggerHaptic(); setExpenseCategory(cat); }}
-                    style={[
-                      styles.categoryChip,
-                      { backgroundColor: theme.chipBg },
-                      expenseCategory === cat && { backgroundColor: accentColor + '20', borderColor: accentColor }
-                    ]}
-                  >
-                    <Text style={[
-                      styles.categoryChipText,
-                      { color: theme.subText },
-                      expenseCategory === cat && { color: accentColor, fontWeight: '700' }
-                    ]}>
-                      {cat}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+              {transactionType === 'expense' && (
+                <>
+                  <Text style={[styles.label, { color: theme.text }]}>Category</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+                    {CATEGORIES.map(cat => (
+                      <Pressable
+                        key={cat}
+                        onPress={() => { triggerHaptic(); setExpenseCategory(cat); }}
+                        style={[
+                          styles.categoryChip,
+                          { backgroundColor: theme.chipBg },
+                          expenseCategory === cat && { backgroundColor: accentColor + '20', borderColor: accentColor }
+                        ]}
+                      >
+                        <Text style={[
+                          styles.categoryChipText,
+                          { color: theme.subText },
+                          expenseCategory === cat && { color: accentColor, fontWeight: '700' }
+                        ]}>
+                          {cat}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                </>
+              )}
 
               <View style={styles.modalButtons}>
                 <Pressable

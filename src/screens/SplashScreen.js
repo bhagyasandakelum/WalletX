@@ -67,7 +67,7 @@ const SplashScreen = () => {
 
             {/* Footer */}
             <View style={[styles.bottomContainer, { bottom: insets.bottom + 40 }]}>
-                <Text style={styles.versionText}>V2.0.0</Text>
+                <Text style={styles.versionText}>V1.2.0</Text>
                 <Text style={styles.footerFromText}>from</Text>
                 <Text style={styles.footerBrandText}>zeroaxill</Text>
             </View>

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, LogBox } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { View, Text, StyleSheet, Pressable, LogBox, Animated } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -22,17 +22,19 @@ import HomeScreen from './src/screens/HomeScreen';
 import StatsScreen from './src/screens/StatsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import BudgetScreen from './src/screens/BudgetScreen';
-import CustomSplashScreen from './src/screens/SplashScreen'; // Renamed for a clearer distinction
+import CustomSplashScreen from './src/screens/SplashScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 
 // Prevent native splash screen from auto-hiding
-SplashScreen.preventAutoHideAsync();
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const Stack = createNativeStackNavigator();
 
 export default function App() {
   const [appIsReady, setAppIsReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [splashOverlayVisible, setSplashOverlayVisible] = useState(true);
+  const splashOpacity = useRef(new Animated.Value(1)).current;
 
   const handleUnlock = async () => {
     try {
@@ -52,7 +54,7 @@ export default function App() {
   useEffect(() => {
     async function prepare() {
       try {
-        // Run DB init and artificial delay in parallel
+        // Run DB init and startup transition in parallel
         await Promise.all([
           initDB(),
           new Promise(resolve => setTimeout(resolve, 3000))
@@ -92,46 +94,78 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Hide native splash screen immediately when component mounts
-    // This allows our custom animated splash screen to be visible
+    // Hide native splash screen smoothly once the React tree has mounted
     const hideNativeSplash = async () => {
-      await SplashScreen.hideAsync();
+      try {
+        await SplashScreen.hideAsync();
+      } catch (e) {
+        // Ignore in environments where hideAsync is not needed
+      }
     };
     hideNativeSplash();
   }, []);
+
+  // Smooth cross-fade transition from splash screen to main app
+  useEffect(() => {
+    if (appIsReady) {
+      Animated.timing(splashOpacity, {
+        toValue: 0,
+        duration: 800,
+        useNativeDriver: true,
+      }).start(() => {
+        setSplashOverlayVisible(false);
+      });
+    }
+  }, [appIsReady]);
 
   return (
     <SafeAreaProvider>
       <AppContent 
         appIsReady={appIsReady} 
         isAuthenticated={isAuthenticated} 
-        handleUnlock={handleUnlock} 
+        handleUnlock={handleUnlock}
+        splashOverlayVisible={splashOverlayVisible}
+        splashOpacity={splashOpacity}
       />
     </SafeAreaProvider>
   );
 }
 
-function AppContent({ appIsReady, isAuthenticated, handleUnlock }) {
+function AppContent({ appIsReady, isAuthenticated, handleUnlock, splashOverlayVisible, splashOpacity }) {
   if (!appIsReady) {
     return <CustomSplashScreen />;
   }
 
-  if (!isAuthenticated) {
-    return <LockScreen onUnlock={handleUnlock} />;
-  }
-
   return (
-    <WalletProvider>
-      <NavigationContainer>
-        <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
-          <Stack.Screen name="Home" component={HomeScreen} />
-          <Stack.Screen name="Stats" component={StatsScreen} />
-          <Stack.Screen name="Budget" component={BudgetScreen} />
-          <Stack.Screen name="Notifications" component={NotificationsScreen} />
-          <Stack.Screen name="Settings" component={SettingsScreen} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </WalletProvider>
+    <View style={{ flex: 1, backgroundColor: '#121212' }}>
+      {!isAuthenticated ? (
+        <LockScreen onUnlock={handleUnlock} />
+      ) : (
+        <WalletProvider>
+          <NavigationContainer>
+            <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
+              <Stack.Screen name="Home" component={HomeScreen} />
+              <Stack.Screen name="Stats" component={StatsScreen} />
+              <Stack.Screen name="Budget" component={BudgetScreen} />
+              <Stack.Screen name="Notifications" component={NotificationsScreen} />
+              <Stack.Screen name="Settings" component={SettingsScreen} />
+            </Stack.Navigator>
+          </NavigationContainer>
+        </WalletProvider>
+      )}
+
+      {splashOverlayVisible && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFillObject,
+            { opacity: splashOpacity, zIndex: 9999 }
+          ]}
+        >
+          <CustomSplashScreen />
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
